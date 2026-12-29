@@ -5,13 +5,13 @@ import { randomInt } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Room } from './src/room.js';
-import { bank } from './src/bank.js';
+import { Room } from './docs/game/room.js';
+import { bank } from './docs/game/bank.js';
 
 const PORT = process.env.PORT || 3000;
 const SPEED = Number(process.env.KALAK_SPEED) || 1; // لتسريع المؤقتات في الاختبارات فقط
 const MAX_ROOMS = 2000;
-const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'docs');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 const index = readFileSync(path.join(PUB, 'index.html'), 'utf8');
@@ -25,10 +25,9 @@ const server = http.createServer(async (req, res) => {
     const host = /^[\w.:-]+$/.test(req.headers.host ?? '') ? req.headers.host : 'localhost';
     const proto = String(req.headers['x-forwarded-proto']).startsWith('https') ? 'https' : 'http';
     res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
-    res.end(index.replaceAll('{{ORIGIN}}', `${proto}://${host}`));
+    res.end(index.replace('data-net="p2p"', 'data-net="server"').replaceAll('https://mohalmouie-beep.github.io/claude-code-project', `${proto}://${host}`));
     return;
   }
-  if (p === '/topics.json') { res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-cache' }); res.end(JSON.stringify(bank.topics)); return; }
   const file = path.normalize(path.join(PUB, p));
   if (!file.startsWith(PUB + path.sep)) { res.writeHead(403).end(); return; }
   try {

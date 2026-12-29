@@ -3,7 +3,7 @@ import { readFileSync as rd, writeFileSync, mkdirSync, copyFileSync } from 'node
 import { feature } from 'topojson-client';
 import { geoMercator, geoPath } from 'd3-geo';
 import * as simple from 'simple-icons';
-import { TEXT, FLAGS, MAPS, LOGOS } from '../src/questions.js';
+import { TEXT, FLAGS, MAPS, LOGOS } from '../docs/game/questions.js';
 const nm = 'node_modules/';
 const uri = svg => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
 const img = {};
@@ -26,18 +26,19 @@ for (const s of Object.keys(LOGOS)) {
   if (!i) throw new Error('شعار مفقود ' + s);
   img['logo:' + s] = uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -3 36 30"><path fill="#1d1416" d="${i.path}"/></svg>`);
 }
-writeFileSync('src/images.json', JSON.stringify(img, null, 1));
+writeFileSync('docs/game/images.js', 'export const IMG = ' + JSON.stringify(img, null, 1) + ';\n');
+copyFileSync(nm + 'peerjs/dist/peerjs.min.js', 'docs/peerjs.min.js');
 const lucide = n => rd(`${nm}lucide-static/icons/${n}.svg`, 'utf8').replace(/<!--.*?-->/s, '').replace(/[\s\S]*?<svg[^>]*>/, '').replace('</svg>', '').replace(/\s+/g, ' ').trim();
 const icons = {};
 for (const [id, [, n]] of Object.entries(TEXT)) icons[id] = lucide(n);
 Object.assign(icons, { flags: lucide('flag'), maps: lucide('map'), logos: lucide('badge'), dice: lucide('dices'), sound: lucide('volume-2'), mute: lucide('volume-x'),
   check: lucide('check'), crown: lucide('crown'), copy: lucide('copy'), share: lucide('share-2'), x: lucide('x'), exit: lucide('log-out') });
-writeFileSync('public/icons.js', 'export const ICONS = ' + JSON.stringify(icons, null, 1) + ';\n');
-mkdirSync('public/fonts', { recursive: true });
+writeFileSync('docs/icons.js', 'export const ICONS = ' + JSON.stringify(icons, null, 1) + ';\n');
+mkdirSync('docs/fonts', { recursive: true });
 for (const f of ['lalezar-arabic-400', 'lalezar-latin-400', 'baloo-bhaijaan-2-arabic-500', 'baloo-bhaijaan-2-arabic-700', 'baloo-bhaijaan-2-latin-500', 'baloo-bhaijaan-2-latin-700']) {
   const pkg = f.startsWith('lalezar') ? 'lalezar' : 'baloo-bhaijaan-2';
-  copyFileSync(`${nm}@fontsource/${pkg}/files/${f}-normal.woff2`, `public/fonts/${f}.woff2`);
+  copyFileSync(`${nm}@fontsource/${pkg}/files/${f}-normal.woff2`, `docs/fonts/${f}.woff2`);
 }
 const qr = ['dist/qrcode.js', 'qrcode.js'].map(x => { try { return rd(nm + 'qrcode-generator/' + x, 'utf8'); } catch {} }).find(Boolean);
-writeFileSync('public/qrcode.js', qr);
+writeFileSync('docs/qrcode.js', qr);
 console.log(Object.keys(img).length, 'صورة');

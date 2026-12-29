@@ -293,3 +293,8 @@ export const LOGOS = {
   bluetooth: 'بلوتوث', mitsubishi: 'ميتسوبيشي', renault: 'رينو', peugeot: 'بيجو', airbnb: 'إير بي إن بي|اير بي ان بي', twitch: 'تويتش',
   huawei: 'هواوي', target: 'تارغت|تارجت|تارقت', chevrolet: 'شيفروليه|شفروليه|شفر', reddit: 'ريديت|رديت', honda: 'هوندا', underarmour: 'أندر آرمر|اندر ارمر', dropbox: 'دروب بوكس',
 };
+
+export const TOPICS = [
+  ...Object.entries(TEXT).map(([id, [name]]) => ({ id, name })),
+  { id: 'flags', name: 'أعلام' }, { id: 'maps', name: 'خرائط' }, { id: 'logos', name: 'شعارات' },
+];

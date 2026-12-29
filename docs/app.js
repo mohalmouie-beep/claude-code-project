@@ -1,5 +1,7 @@
 import { avatar, PARTS, randomAv } from './avatar.js';
 import { ICONS } from './icons.js';
+import { TOPICS } from './game/questions.js';
+import { openLink } from './net.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -13,12 +15,16 @@ const store = {
   set(k, v) { try { localStorage.setItem('kalak.' + k, JSON.stringify(v)); } catch {} },
 };
 
-const TOPICS = await fetch('/topics.json').then(r => r.json());
-let token = store.get('token');
-if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set('token', token); }
+// المقعد والغرفة محفوظان لكل نافذة على حدة، فيمكن لنافذتين أن تكونا لاعبين مختلفين
+const tab = {
+  get(k) { try { return JSON.parse(sessionStorage.getItem('kalak.' + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? sessionStorage.removeItem('kalak.' + k) : sessionStorage.setItem('kalak.' + k, JSON.stringify(v)); } catch {} },
+};
+let token = tab.get('token');
+if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); tab.set('token', token); }
 let me = { name: store.get('name', ''), av: store.get('av') ?? randomAv() };
 let linkCode = latin(new URLSearchParams(location.search).get('r') ?? '').slice(0, 5);
-let st = null, ws = null, want = null, notice = '', phaseKey = '', endsAt = 0, span = 1, shownAt = 0, timers = [], retry = 0, muted = store.get('muted', false), busy = false;
+let st = null, ws = null, want = null, notice = '', phaseKey = '', endsAt = 0, span = 1, shownAt = 0, timers = [], retry = 0, began = 0, muted = store.get('muted', false), busy = false;
 
 // ---------- الصوت ----------
 let ac;
@@ -44,42 +50,45 @@ const SFX = {
 // ---------- الاتصال ----------
 function connect(msg) {
   want = msg;
-  const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  s.onopen = () => { retry = 0; s.send(JSON.stringify({ ...want, token, name: me.name, av: me.av })); };
-  s.onmessage = e => {
-    if (s !== ws) return;
-    const m = JSON.parse(e.data);
-    if (m.t === 'state') return onState(m);
-    if (m.t === 'err') { toast(m.m); }
-    if (m.t === 'knew') { notice = m.m; SFX.truth(); draw(); const i = $('#ans'); if (i) { i.value = ''; i.focus(); } }
-    if (m.t === 'noroom' || m.t === 'out') { quit(); toast(m.m, 4500); }
-  };
-  s.onclose = () => {
-    if (s !== ws || !want) return;
-    toast('انقطع الاتصال، نعيد المحاولة…');
-    setTimeout(() => { if (s === ws && want) connect(want); }, Math.min(6000, 500 * 2 ** retry++));
-  };
+  ws?.close();
+  const s = ws = openLink({
+    hello: { ...msg, token, name: me.name, av: me.av }, joined: !!st, tab,
+    onmessage: m => {
+      if (s !== ws) return;
+      if (m.t === 'state') { retry = 0; return onState(m); }
+      if (m.t === 'err') toast(m.m);
+      if (m.t === 'knew') { notice = m.m; SFX.truth(); draw(); const i = $('#ans'); if (i) { i.value = ''; i.focus(); } }
+      if (m.t === 'noroom' || m.t === 'out') { quit(); toast(m.m, 5000); }
+    },
+    onclose: () => {
+      if (s !== ws || !want) return;
+      // غرفة لم ندخلها بعد: نحاول قليلًا ثم نخبر اللاعب. غرفة كنا فيها: نستمر في المحاولة
+      if (!st && Date.now() - began > 18000) { const code = linkCode; quit(); linkCode = code; draw(); toast('لم نجد هذه الغرفة. تأكد من الرمز، وأن اللعبة مفتوحة عند صاحبها', 6000); return; }
+      toast(st ? 'انقطع الاتصال، نعيد المحاولة…' : 'نبحث عن الغرفة…', 5000);
+      setTimeout(() => { if (s === ws && want) connect(want); }, Math.min(4000, 500 * 2 ** retry++));
+    },
+  });
 }
-const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+const send = m => ws?.send(m);
 function quit() {
   want = null; st = null; notice = ''; phaseKey = ''; busy = false; clearTimers();
   const s = ws; ws = null; s?.close();
-  store.set('room', null);
+  tab.set('room', null); tab.set('hosting', null);
   linkCode = '';
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', location.pathname);
   draw();
 }
 document.addEventListener('visibilitychange', () => {
   // الهواتف تغلق الاتصال في الخلفية؛ نعود فور رجوع اللاعب
-  if (!document.hidden && want && ws?.readyState > 1) connect(want);
+  if (!document.hidden && want) ws?.wake();
 });
-setInterval(() => send({ t: 'ping' }), 20000);
+
 
 function onState(m) {
   const first = !st;
   st = m; busy = false;
   want = { t: 'join', code: m.code };
-  if (first) { store.set('room', m.code); history.replaceState(null, '', '/?r=' + m.code); }
+  if (first) { $('#toast').classList.remove('on'); tab.set('room', m.code); history.replaceState(null, '', '?r=' + m.code); }
   endsAt = Date.now() + m.left;
   const key = m.phase + m.round;
   if (key !== phaseKey) {
@@ -106,7 +115,7 @@ const P = id => st.players.find(p => p.id === id) ?? { name: 'لاعب خرج', 
 const isHost = () => st.you === st.host;
 
 function draw() {
-  if (!st) { put('top', ''); put('foot', ''); put('main', linkCode && store.get('room') === linkCode && want ? '' : home()); return; }
+  if (!st) { put('top', ''); put('foot', ''); put('main', linkCode && tab.get('room') === linkCode && want ? '' : home()); return; }
   const inGame = !['lobby', 'end'].includes(st.phase);
   put('top', `<div class="bar"><button class="ib" data-do="exit" aria-label="خروج">${icon('exit')}</button><button class="ib" data-do="mute" aria-label="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}">${icon(muted ? 'mute' : 'sound')}</button><span class="sp"></span>${st.round && st.phase !== 'lobby' ? `<b>الجولة ${ar(st.round)} من ${ar(st.rounds)}</b>` : ''}${st.phase !== 'lobby' ? `<span class="sp"></span><b>غرفة ${ar(st.code)}</b>` : ''}</div>${inGame && st.phase !== 'reveal' ? '<div class="clock"><i></i><span></span></div>' : ''}`);
   put('main', { lobby, topic, write, choose, reveal, end }[st.phase]());
@@ -142,7 +151,7 @@ function home() {
 function maker() {
   return `${avatar(me.av)}<div class="parts">${PARTS.map(([n], i) => `<button data-part="${i}">${n}</button>`).join('')}<button data-part="r" aria-label="شخصية عشوائية">${icon('dice')}عشوائي</button></div>`;
 }
-const link = () => `${location.origin}/?r=${st.code}`;
+const link = () => `${location.origin}${location.pathname}?r=${st.code}`;
 let qrCache = {};
 function qr() {
   if (qrCache.for !== st.code) {
@@ -158,7 +167,7 @@ function lobby() {
   return `<div class="stack">
   <section class="card invite"><div class="qr" role="img" aria-label="رمز للمسح بالكاميرا يفتح الغرفة">${qr()}</div>
     <div class="stack"><div><span class="lab">رمز الغرفة</span><div class="code">${ar(st.code)}</div></div>
-    <p>امسح المربع بالكاميرا أو أرسل الرابط لأصحابك.</p>
+    <p>امسح المربع بالكاميرا أو أرسل الرابط لأصحابك.</p>${ws?.hosting ? '<p><b>اللعبة تعمل من جهازك، فأبقِ هذه الصفحة مفتوحة.</b></p>' : ''}
     <div class="row"><button class="btn small" data-do="share">${icon('share')}أرسل الرابط</button><button class="btn small plain" style="width:auto" data-do="copy" aria-label="انسخ الرابط">${icon('copy')}</button></div></div></section>
   <h2>اللاعبون ${ar(on.length)}</h2>
   <div class="people">${on.map(p => `<div class="${p.on ? '' : 'off'}">${avatar(p.av)}${p.id === st.host ? `<span class="tag" title="صاحب الغرفة">${icon('crown')}</span>` : h ? `<button class="tag kick" data-kick="${p.id}" aria-label="أخرج ${esc(p.name)}">${icon('x')}</button>` : ''}${esc(p.name)}</div>`).join('')}</div>
@@ -238,6 +247,8 @@ function enter(msg) {
   if (!me.name) { toast('اكتب اسمك أولًا'); $('#name').focus(); return; }
   store.set('name', me.name); store.set('av', me.av);
   busy = true; setTimeout(() => { busy = false; }, 3000);
+  toast(msg.t === 'create' ? 'نجهّز الغرفة…' : 'ندخل الغرفة…', 5000);
+  began = Date.now(); retry = 0;
   connect(msg);
 }
 async function copy() {
@@ -250,7 +261,10 @@ const DO = {
   mute: () => { muted = !muted; store.set('muted', muted); draw(); },
   copy,
   share: async () => { if (navigator.share) { try { await navigator.share({ title: 'كلك', text: 'ادخل والعب معنا كلك', url: link() }); } catch {} } else copy(); },
-  exit: async () => { if (await ask('تخرج من الغرفة؟')) { send({ t: 'leave' }); quit(); } },
+  exit: async () => {
+    if (!await ask(ws?.hosting ? 'اللعبة تعمل من جهازك، وإذا خرجت تنتهي للجميع. تخرج؟' : 'تخرج من الغرفة؟')) return;
+    send({ t: 'leave' }); quit();
+  },
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -269,5 +283,5 @@ document.addEventListener('submit', e => { e.preventDefault(); const v = $('#ans
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'code' || (e.target.id === 'name' && linkCode))) DO.join(); });
 
 // من حدّث الصفحة أو أغلقها أثناء اللعب يعود إلى مكانه مباشرة
-if (linkCode && store.get('room') === linkCode && me.name) connect({ t: 'join', code: linkCode });
+if (linkCode && tab.get('room') === linkCode && me.name) { began = Date.now(); connect({ t: 'join', code: linkCode }); }
 draw();

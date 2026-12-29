@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-net="p2p">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -8,12 +8,12 @@
 <meta name="theme-color" content="#a81c2b">
 <meta property="og:title" content="كلك: ادخل والعب معنا">
 <meta property="og:description" content="ألّف إجابة كاذبة واخدع أصحابك. بلا حساب ولا تحميل.">
-<meta property="og:image" content="{{ORIGIN}}/cover.png">
+<meta property="og:image" content="https://mohalmouie-beep.github.io/claude-code-project/cover.png">
 <meta property="og:locale" content="ar_SA">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/lalezar-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/lalezar-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="band" aria-hidden="true"></div>
@@ -23,7 +23,8 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="ask"><p></p><div class="row"><button class="btn" value="yes">نعم</button><button class="btn plain" value="no">لا</button></div></dialog>
 <noscript><p style="padding:2rem;color:#fff">فعّل جافاسكربت حتى تعمل اللعبة.</p></noscript>
-<script src="/qrcode.js"></script>
-<script type="module" src="/app.js"></script>
+<script src="qrcode.js"></script>
+<script src="peerjs.min.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

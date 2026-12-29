@@ -37,6 +37,11 @@ export class Room {
   join({ token, name, av }, send) {
     this.touched = Date.now();
     let p = this.players.find(x => x.token === token);
+    // من أغلق الصفحة وعاد من نافذة جديدة يستعيد مقعده باسمه
+    if (!p) {
+      p = this.active.find(x => !x.send && x.id !== this.host && normalize(x.name) === normalize(name));
+      if (p) p.token = token;
+    }
     if (p?.kicked) return { error: 'أخرجك صاحب الغرفة منها' };
     if (p && !p.gone) {
       p.send?.({ t: 'out', m: 'فُتحت اللعبة في نافذة أخرى' });
@@ -143,13 +148,19 @@ export class Room {
   }
 
   // ---------- سير الجولة ----------
-  go(phase, seconds, onTimeout) {
-    clearTimeout(this.timer);
+  go(phase, seconds) {
     this.phase = phase;
-    const ms = seconds * 1000 / this.speed;
-    this.deadline = Date.now() + ms;
-    this.timer = setTimeout(onTimeout, ms);
+    this.arm(seconds * 1000 / this.speed);
     this.broadcast();
+  }
+
+  arm(ms) {
+    clearTimeout(this.timer);
+    this.deadline = Date.now() + ms;
+    this.timer = setTimeout(() => ({
+      topic: () => this.startQuestion(null), write: () => this.startChoose(),
+      choose: () => this.startReveal(), reveal: () => this.afterReveal(),
+    })[this.phase]?.(), ms);
   }
 
   startRound() {
@@ -159,7 +170,7 @@ export class Room {
     // الدور يمشي بترتيب الدخول حتى لو خرج أحد اللاعبين
     const next = list.find(p => p.id > this.turn) ?? list[0];
     this.turn = this.chooser = next.id;
-    this.go('topic', TOPIC_S, () => this.startQuestion(null));
+    this.go('topic', TOPIC_S);
   }
 
   startQuestion(topic) {
@@ -170,7 +181,7 @@ export class Room {
     this.used.add(this.q.id);
     this.answers = new Map(); this.picks = new Map(); this.knew = new Set();
     this.options = []; this.gains = {};
-    this.go('write', this.time, () => this.startChoose());
+    this.go('write', this.time);
   }
 
   startChoose() {
@@ -181,7 +192,7 @@ export class Room {
       if (!opts.some(o => same(o.text, d))) opts.push({ text: d, by: null });
     }
     this.options = shuffle(opts);
-    this.go('choose', CHOOSE_S, () => this.startReveal());
+    this.go('choose', CHOOSE_S);
   }
 
   startReveal() {
@@ -202,7 +213,7 @@ export class Room {
     const hits = i => [...this.picks.values()].filter(v => v === i).length;
     this.order = this.options.map((_, i) => i).sort((a, b) =>
       (!!this.options[a].truth - !!this.options[b].truth) || hits(a) - hits(b));
-    this.go('reveal', 14 + this.options.length * 1.6, () => this.afterReveal());
+    this.go('reveal', 14 + this.options.length * 1.6);
   }
 
   afterReveal() { return this.round >= this.rounds ? this.finish() : this.startRound(); }
@@ -216,6 +227,7 @@ export class Room {
   /** ينتقل للمرحلة التالية إذا انتهى جميع المتصلين. */
   settle() {
     const on = this.online;
+    if (Date.now() < (this.hold ?? 0)) return;
     if (this.phase === 'topic' && !this.get(this.chooser)?.send) return this.startQuestion(null);
     if (!on.length) return;
     if (this.phase === 'write' && on.every(p => this.answers.has(p.id))) return this.startChoose();
@@ -223,6 +235,25 @@ export class Room {
   }
 
   close() { clearTimeout(this.timer); }
+
+  // ---------- الحفظ والاستعادة (حين يحدّث صاحب الغرفة صفحته) ----------
+  save() {
+    const { code, nextId, host, phase, rounds, time, round, turn, chooser, deadline, options, order, gains } = this;
+    return { code, nextId, host, phase, rounds, time, round, turn, chooser, deadline, options, order, gains,
+      players: this.players.map(({ send, ...p }) => p), used: [...this.used], q: this.q?.id,
+      answers: [...this.answers ?? []], picks: [...this.picks ?? []], knew: [...this.knew ?? []] };
+  }
+
+  static restore(d, bank) {
+    const r = new Room(d.code, bank);
+    Object.assign(r, d, { used: new Set(d.used), q: bank.questions[d.q], answers: new Map(d.answers), picks: new Map(d.picks), knew: new Set(d.knew) });
+    if (!['lobby', 'end'].includes(r.phase)) {
+      r.hold = Date.now() + GRACE_MS; // مهلة ليعود بقية اللاعبين قبل احتساب من انتهى
+      r.arm(Math.max(GRACE_MS + 2000, r.deadline - Date.now()));
+      setTimeout(() => r.settle(), GRACE_MS + 100).unref?.();
+    }
+    return r;
+  }
 
   // ---------- ما يراه كل لاعب ----------
   viewFor(p) {
@@ -258,5 +289,8 @@ export class Room {
     return v;
   }
 
-  broadcast() { for (const p of this.active) p.send?.(this.viewFor(p)); }
+  broadcast() {
+    for (const p of this.active) p.send?.(this.viewFor(p));
+    this.onchange?.();
+  }
 }

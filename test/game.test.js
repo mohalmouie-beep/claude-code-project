@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCorrect, same } from '../src/match.js';
-import { bank } from '../src/bank.js';
-import { Room } from '../src/room.js';
+import { isCorrect, same } from '../docs/game/match.js';
+import { bank } from '../docs/game/bank.js';
+import { Room } from '../docs/game/room.js';
 
 test('مطابقة الإجابات', () => {
   const ok = [['كبد', 'الكبد'], ['دمشقق', 'دمشق'].reverse(), ['٨ دقائق', '8'], ['ثلاثة', '3'], ['نهر النيل', 'النيل'], ['انقره', 'أنقرة'], ['أُوتاوا', 'أوتاوا']];
@@ -81,4 +81,18 @@ test('خروج اللاعبين وعودتهم', () => {
   r.handle(a, { t: 'leave' }); assert.equal(r.host, b.id, 'تنتقل الإدارة');
   const again = r.join({ token: b.token, name: 'x' }, () => {}); assert.equal(again.player, b, 'يعود بنفس حسابه');
   r.handle(b, { t: 'kick', id: 99 }); r.close();
+});
+
+test('استعادة الغرفة بعد تحديث صفحة صاحبها، والعودة بالاسم من نافذة جديدة', () => {
+  const { r, ps: [a, b] } = setup(3);
+  r.handle(a, { t: 'start' }); r.handle(a, { t: 'topic', id: 'flags' });
+  r.handle(b, { t: 'answer', text: 'كذبة محفوظة' });
+  const s = Room.restore(JSON.parse(JSON.stringify(r.save())), bank); r.close();
+  const views = [];
+  assert.equal(s.join({ token: a.token, name: a.name }, m => views.push(m)).player.id, a.id);
+  assert.equal(views.at(-1).phase, 'write'); assert.ok(views.at(-1).q.img);
+  s.handle(s.get(a.id), { t: 'answer', text: 'كذبة ثانية' });
+  assert.equal(s.phase, 'write', 'ننتظر عودة البقية');
+  assert.equal(s.join({ token: 'z'.repeat(20), name: b.name }, () => {}).player.id, b.id);
+  assert.equal(s.answers.get(b.id), 'كذبة محفوظة'); assert.equal(s.host, a.id); s.close();
 });
