@@ -10,6 +10,8 @@ const latin = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.ind
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] ?? ''}</svg>`;
 const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${ar(n)} ${n >= 3 && n <= 10 ? few : many}`;
 const points = n => n === 0 ? 'لا نقاط' : count(n, 'نقطة', 'نقطتان', 'نقاط', 'نقطة');
+let pics = [];
+import('./game/images.js').then(m => { pics = Object.values(m.IMG); if (st) draw(); });
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('kalak.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('kalak.' + k, JSON.stringify(v)); } catch {} },
@@ -63,7 +65,7 @@ function connect(msg) {
     onclose: () => {
       if (s !== ws || !want) return;
       // غرفة لم ندخلها بعد: نحاول قليلًا ثم نخبر اللاعب. غرفة كنا فيها: نستمر في المحاولة
-      if (!st && Date.now() - began > 18000) { const code = linkCode; quit(); linkCode = code; draw(); toast('لم نجد هذه الغرفة. تأكد من الرمز، وأن اللعبة مفتوحة عند صاحبها', 6000); return; }
+      if (!st && Date.now() - began > 40000) { const code = linkCode; quit(); linkCode = code; draw(); toast('لم نجد هذه الغرفة. تأكد من الرمز، وأن اللعبة مفتوحة عند صاحبها', 6000); return; }
       toast(st ? 'انقطع الاتصال، نعيد المحاولة…' : 'نبحث عن الغرفة…', 5000);
       setTimeout(() => { if (s === ws && want) connect(want); }, Math.min(4000, 500 * 2 ** retry++));
     },
@@ -181,7 +183,7 @@ function topic() {
 }
 function question(small) {
   const { q } = st, t = TOPICS.find(x => x.id === q.topic);
-  return `<section class="card q ${small ? 'sm' : ''}"><div class="t">${icon(t.id)}${t.name}</div>${q.img ? `<img src="${q.img}" alt="صورة السؤال">` : ''}${q.emoji ? `<div class="emo">${q.emoji}</div>` : ''}<h2>${ar(q.text)}</h2></section>`;
+  return `<section class="card q ${small ? 'sm' : ''}"><div class="t">${icon(t.id)}${t.name}</div>${q.img ? `<img src="${pics[q.img - 1] ?? ''}" alt="صورة السؤال">` : ''}${q.emoji ? `<div class="emo">${q.emoji}</div>` : ''}<h2>${ar(q.text)}</h2></section>`;
 }
 function write() {
   if (st.mine) return `<div class="stack">${question(true)}<div class="card sent">كذبتك<b>${esc(ar(st.mine))}</b>ننتظر بقية اللاعبين</div></div>`;

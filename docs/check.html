@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>فحص الاتصال</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="band" aria-hidden="true"></div>
+<main class="stack"><h1>فحص الاتصال</h1><p>يفحص الطرق التي تصل بها الأجهزة إلى الغرفة. يكفي أن يعمل وسيط واحد.</p><ol class="card board" id="list"></ol><h2 id="sum" role="status">نفحص…</h2><a class="btn" href="./" style="text-decoration:none">ارجع إلى اللعبة</a></main>
+<script src="peerjs.min.js"></script>
+<script type="module">
+import { BROKERS, openChannels, randomId } from './relay.js';
+const ar = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]), list = document.querySelector('#list');
+const row = name => {
+  const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
+  a.className = 'n'; a.textContent = name; b.textContent = 'نفحص…'; li.append(a, b); list.append(li);
+  return (ok, ms) => { b.textContent = ok ? `يعمل (${ar(ms)} جزء من الألف)` : 'لا يعمل'; b.style.color = ok ? 'var(--teal)' : 'var(--red)'; return ok; };
+};
+const timed = (name, run) => new Promise(done => {
+  const mark = row(name), t = Date.now();
+  let over = false;
+  const end = ok => { if (over) return; over = true; done(mark(ok, Date.now() - t)); };
+  setTimeout(() => end(false), 12000);
+  run(end);
+});
+const peer = timed('خدمة التعارف', end => { const p = new Peer(window.KALAK_PEER ?? {}); p.on('open', () => { end(true); p.destroy(); }); p.on('error', () => end(false)); });
+// رسالة حقيقية ذهابًا بين طرفين عبر كل وسيط
+const relays = BROKERS().map((url, i) => timed('الوسيط ' + ar(i + 1), end => {
+  const code = 'check' + randomId(), all = [];
+  const finish = ok => { end(ok); all.forEach(c => c.close()); };
+  all.push(...openChannels(code, 'h', () => ({ onmessage: () => finish(true) }), [url]));
+  all.push(...openChannels(code, 'g/x', c => ({ onready: () => { let n = 0; const t = setInterval(() => { if (++n > 10) clearInterval(t); c.send('h', { t: 'hi' }); }, 700); } }), [url]));
+}));
+const ok = (await Promise.all(relays)).some(Boolean); await peer;
+document.querySelector('#sum').textContent = ok ? 'الاتصال سليم، يمكن لأي شخص الدخول' : 'لا يعمل أي وسيط على هذه الشبكة، جرّب شبكة أخرى';
+</script>
+</body>
+</html>

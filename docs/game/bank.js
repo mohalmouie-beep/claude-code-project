@@ -1,6 +1,9 @@
 import { TEXT, FLAGS, MAPS, LOGOS, TOPICS } from './questions.js';
 import { IMG } from './images.js';
 
+// الصورة تُرسل كرقم فقط، وكل جهاز يعرضها من نسخته
+const keys = Object.keys(IMG);
+
 const questions = [];
 const add = (topic, text, answers, decoys, extra) =>
   questions.push({ id: questions.length, topic, text, answers: answers.split('|'), decoys, ...extra });
@@ -10,7 +13,7 @@ for (const [id, [, , list]] of Object.entries(TEXT)) {
 }
 const visual = (id, text, key, table) => {
   const names = Object.values(table).map(v => v.split('|')[0]);
-  for (const [k, ans] of Object.entries(table)) add(id, text, ans, names.filter(n => n !== ans.split('|')[0]), { img: IMG[`${key}:${k}`] });
+  for (const [k, ans] of Object.entries(table)) add(id, text, ans, names.filter(n => n !== ans.split('|')[0]), { img: keys.indexOf(`${key}:${k}`) + 1 });
 };
 visual('flags', 'لأي دولة هذا العلم؟', 'flag', FLAGS);
 visual('maps', 'ما الدولة التي لها هذا الشكل؟', 'map', MAPS);
