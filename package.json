@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js",
+    "stamp": "node scripts/stamp.mjs",
     "assets": "node scripts/build-assets.mjs"
   },
   "dependencies": {

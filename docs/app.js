@@ -1,7 +1,7 @@
-import { avatar, PARTS, randomAv } from './avatar.js';
-import { ICONS } from './icons.js';
-import { TOPICS } from './game/questions.js';
-import { openLink } from './net.js';
+import { avatar, PARTS, randomAv } from './avatar.js?v=my93rxpq';
+import { ICONS } from './icons.js?v=my93rxpq';
+import { TOPICS } from './game/questions.js?v=my93rxpq';
+import { openLink } from './net.js?v=my93rxpq';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -11,7 +11,7 @@ const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS
 const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${ar(n)} ${n >= 3 && n <= 10 ? few : many}`;
 const points = n => n === 0 ? 'لا نقاط' : count(n, 'نقطة', 'نقطتان', 'نقاط', 'نقطة');
 let pics = [];
-import('./game/images.js').then(m => { pics = Object.values(m.IMG); if (st) draw(); });
+import('./game/images.js?v=my93rxpq').then(m => { pics = Object.values(m.IMG); if (st) draw(); });
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('kalak.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('kalak.' + k, JSON.stringify(v)); } catch {} },
@@ -26,7 +26,7 @@ let token = tab.get('token');
 if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); tab.set('token', token); }
 let me = { name: store.get('name', ''), av: store.get('av') ?? randomAv() };
 let linkCode = latin(new URLSearchParams(location.search).get('r') ?? '').slice(0, 5);
-let st = null, ws = null, want = null, notice = '', phaseKey = '', endsAt = 0, span = 1, shownAt = 0, timers = [], retry = 0, began = 0, muted = store.get('muted', false), busy = false;
+let st = null, ws = null, want = null, notice = '', phaseKey = '', endsAt = 0, span = 1, shownAt = 0, timers = [], retry = 0, began = 0, found = false, muted = store.get('muted', false), busy = false;
 
 // ---------- الصوت ----------
 let ac;
@@ -55,6 +55,7 @@ function connect(msg) {
   ws?.close();
   const s = ws = openLink({
     hello: { ...msg, token, name: me.name, av: me.av }, joined: !!st, tab,
+    onfound: () => { if (s === ws && !st && !found) { found = true; draw(); } },
     onmessage: m => {
       if (s !== ws) return;
       if (m.t === 'state') { retry = 0; return onState(m); }
@@ -65,14 +66,15 @@ function connect(msg) {
     onclose: () => {
       if (s !== ws || !want) return;
       // غرفة لم ندخلها بعد: نحاول قليلًا ثم نخبر اللاعب. غرفة كنا فيها: نستمر في المحاولة
-      if (!st && Date.now() - began > 40000) { const code = linkCode; quit(); linkCode = code; draw(); toast('لم نجد هذه الغرفة. تأكد من الرمز، وأن اللعبة مفتوحة عند صاحبها', 6000); return; }
-      toast(st ? 'انقطع الاتصال، نعيد المحاولة…' : 'نبحث عن الغرفة…', 5000);
+      if (!st && Date.now() - began > (found ? 30 * 60e3 : 40000)) { const code = linkCode; quit(); linkCode = code; draw(); toast('لم نجد هذه الغرفة. تأكد من الرمز، وأن اللعبة مفتوحة عند صاحبها', 6000); return; }
+      if (st) toast('انقطع الاتصال، نعيد المحاولة…', 5000);
       setTimeout(() => { if (s === ws && want) connect(want); }, Math.min(4000, 500 * 2 ** retry++));
     },
   });
 }
 const send = m => ws?.send(m);
 function quit() {
+  found = false; $('#toast').classList.remove('on');
   want = null; st = null; notice = ''; phaseKey = ''; busy = false; clearTimers();
   const s = ws; ws = null; s?.close();
   tab.set('room', null); tab.set('hosting', null);
@@ -117,7 +119,7 @@ const P = id => st.players.find(p => p.id === id) ?? { name: 'لاعب خرج', 
 const isHost = () => st.you === st.host;
 
 function draw() {
-  if (!st) { put('top', ''); put('foot', ''); put('main', linkCode && tab.get('room') === linkCode && want ? '' : home()); return; }
+  if (!st) { put('top', ''); put('foot', ''); put('main', want ? seeking() : home()); return; }
   const inGame = !['lobby', 'end'].includes(st.phase);
   put('top', `<div class="bar"><button class="ib" data-do="exit" aria-label="خروج">${icon('exit')}</button><button class="ib" data-do="mute" aria-label="${muted ? 'تشغيل الصوت' : 'كتم الصوت'}">${icon(muted ? 'mute' : 'sound')}</button><span class="sp"></span>${st.round && st.phase !== 'lobby' ? `<b>الجولة ${ar(st.round)} من ${ar(st.rounds)}</b>` : ''}${st.phase !== 'lobby' ? `<span class="sp"></span><b>غرفة ${ar(st.code)}</b>` : ''}</div>${inGame && st.phase !== 'reveal' ? '<div class="clock"><i></i><span></span></div>' : ''}`);
   put('main', { lobby, topic, write, choose, reveal, end }[st.phase]());
@@ -138,7 +140,12 @@ function tick() {
   lastSec = sec;
 }
 setInterval(tick, 250);
+setInterval(() => { if (st?.phase === 'lobby' && ws?.hosting) draw(); }, 1500);
 
+function seeking() {
+  if (want.t === 'create') return `<div class="center">${avatar(me.av)}<h2>نجهّز الغرفة…</h2></div>`;
+  return `<div class="center">${avatar(me.av)}<h2>${found ? 'وجدنا الغرفة' : 'ندخل الغرفة…'}</h2><p>${found ? 'صاحبها خارج صفحة اللعبة الآن. ابقَ هنا، وستدخل وحدك فور رجوعه إليها.' : 'لحظات قليلة'}</p><button class="btn plain small" style="width:auto" data-do="cancel">إلغاء</button></div>`;
+}
 const GANG = [[0, 1, 6, 1, 0], [5, 0, 7, 0, 1], [3, 2, 3, 5, 7], [6, 3, 1, 3, 4], [4, 1, 5, 2, 5]];
 function home() {
   return `<section class="hero"><h1>كلك</h1><p>ألّف إجابة كاذبة، واخدع أصحابك بها</p><div class="gang">${GANG.map(a => avatar(a)).join('')}</div></section>
@@ -169,7 +176,7 @@ function lobby() {
   return `<div class="stack">
   <section class="card invite"><div class="qr" role="img" aria-label="رمز للمسح بالكاميرا يفتح الغرفة">${qr()}</div>
     <div class="stack"><div><span class="lab">رمز الغرفة</span><div class="code">${ar(st.code)}</div></div>
-    <p>امسح المربع بالكاميرا أو أرسل الرابط لأصحابك.</p>${ws?.hosting ? '<p><b>اللعبة تعمل من جهازك، فأبقِ هذه الصفحة مفتوحة.</b></p>' : ''}
+    <p>امسح المربع بالكاميرا أو أرسل الرابط لأصحابك.</p>${ws?.hosting ? `<p class="live" role="status"><b>${ws.online ? 'الغرفة مفتوحة. ارجع إلى هذه الصفحة بعد إرسال الرابط، فأصحابك لا يدخلون وهي مغلقة.' : 'نوصل الغرفة بالإنترنت…'}</b></p>` : ''}
     <div class="row"><button class="btn small" data-do="share">${icon('share')}أرسل الرابط</button><button class="btn small plain" style="width:auto" data-do="copy" aria-label="انسخ الرابط">${icon('copy')}</button></div></div></section>
   <h2>اللاعبون ${ar(on.length)}</h2>
   <div class="people">${on.map(p => `<div class="${p.on ? '' : 'off'}">${avatar(p.av)}${p.id === st.host ? `<span class="tag" title="صاحب الغرفة">${icon('crown')}</span>` : h ? `<button class="tag kick" data-kick="${p.id}" aria-label="أخرج ${esc(p.name)}">${icon('x')}</button>` : ''}${esc(p.name)}</div>`).join('')}</div>
@@ -249,9 +256,10 @@ function enter(msg) {
   if (!me.name) { toast('اكتب اسمك أولًا'); $('#name').focus(); return; }
   store.set('name', me.name); store.set('av', me.av);
   busy = true; setTimeout(() => { busy = false; }, 3000);
-  toast(msg.t === 'create' ? 'نجهّز الغرفة…' : 'ندخل الغرفة…', 5000);
+
   began = Date.now(); retry = 0;
   connect(msg);
+  draw();
 }
 async function copy() {
   try { await navigator.clipboard.writeText(link()); toast('نُسخ الرابط'); } catch { toast(link(), 8000); }
@@ -259,6 +267,7 @@ async function copy() {
 const DO = {
   create: () => enter({ t: 'create' }),
   join: () => { const code = linkCode || latin($('#code').value); if (code.length !== 5) { toast('رمز الغرفة خمسة أرقام'); $('#code')?.focus(); return; } enter({ t: 'join', code }); },
+  cancel: () => { const code = linkCode; quit(); linkCode = code; draw(); },
   start: () => send({ t: 'start' }), next: () => send({ t: 'next' }), again: () => send({ t: 'again' }),
   mute: () => { muted = !muted; store.set('muted', muted); draw(); },
   copy,

@@ -1,5 +1,5 @@
-import { TEXT, FLAGS, MAPS, LOGOS, TOPICS } from './questions.js';
-import { IMG } from './images.js';
+import { TEXT, FLAGS, MAPS, LOGOS, TOPICS } from './questions.js?v=my93rxpq';
+import { IMG } from './images.js?v=my93rxpq';
 
 // الصورة تُرسل كرقم فقط، وكل جهاز يعرضها من نسخته
 const keys = Object.keys(IMG);

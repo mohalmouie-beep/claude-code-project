@@ -2,10 +2,11 @@
 //   server : كل اللاعبين يتصلون بخادم (server.js)
 //   p2p    : جهاز صاحب الغرفة يشغّل اللعبة، والبقية يتصلون به مباشرة عبر WebRTC.
 //            خدمة PeerJS المجانية تعرّف الأجهزة ببعضها، وإن منعت الشبكة ذلك نستعمل relay.js.
-import { openChannels, randomId } from './relay.js';
+import { openChannels, randomId } from './relay.js?v=my93rxpq';
 
 const PREFIX = 'kalak-ar-v1-';
 const peerOpts = () => ({ ...(window.KALAK_PEER ?? {}) }); // تُستبدل في الاختبارات بخادم محلي
+const ROOM_AGE = 6 * 3600e3;
 const PING = 4000, DEAD = 16000;
 
 export function openLink(o) {
@@ -27,7 +28,7 @@ function serverLink({ hello, onmessage, onclose }) {
   return { send, close: () => { ended = true; clearInterval(beat); s.close(); }, wake: () => { if (s.readyState > 1) over(); } };
 }
 
-function guestLink({ hello, onmessage, onclose }) {
+function guestLink({ hello, onmessage, onclose, onfound }) {
   // نجرّب الاتصال المباشر أولًا ثم الوسطاء. أول طريق يرد نلعب عبره ونغلق البقية.
   let ended = false, route = null, heard = Date.now(), seen = 0, conn;
   const channels = [];
@@ -69,6 +70,8 @@ function guestLink({ hello, onmessage, onclose }) {
     return {
       onready: () => { if (!asked) { asked = true; probe(); } },
       onmessage: m => {
+        // الغرفة موجودة لكن جهاز صاحبها لا يرد الآن (خرج من الصفحة مثلًا)
+        if (m.t === 'room') { if (Date.now() - m.at < ROOM_AGE) onfound?.(); return; }
         if (m.t !== 'here') { if (route?.via === c) hear(m); return; }
         if (route || ended) return;
         choose(c, x => c.send('h', { id, m: x }));
@@ -88,7 +91,7 @@ function hostLink({ hello, tab, onmessage }, saved) {
   const key = saved?.key ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
   const conns = new Set(), remote = new Map();
   let channels = [];
-  const load = Promise.all([import('./game/room.js'), import('./game/bank.js')]);
+  const load = Promise.all([import('./game/room.js?v=my93rxpq'), import('./game/bank.js?v=my93rxpq')]);
   const giveUp = setTimeout(() => { if (!room) fail('تعذّر فتح الغرفة، تأكد من اتصالك بالإنترنت وحاول مرة ثانية'); }, 20000);
   const fail = m => { if (!ended) { onmessage({ t: 'noroom', m }); } };
   const mine = m => { if (!ended) onmessage(m); };
@@ -127,7 +130,7 @@ function hostLink({ hello, tab, onmessage }, saved) {
   }
   function serve(ch) {
     return {
-      onready: () => { setTimeout(begin, 3000); }, // تكفي الوسطاء لو تعطلت خدمة PeerJS
+      onready: () => { setTimeout(begin, 3000); ch.send('room', { t: 'room', at: Date.now() }, true); }, // تكفي الوسطاء لو تعطلت خدمة PeerJS
       onmessage: ({ id, m }) => {
         if (ended || !room || typeof id !== 'string' || !/^[0-9a-f]{24}$/.test(id) || !m) return;
         const reply = x => ch.send('g/' + id, x);
@@ -187,6 +190,7 @@ function hostLink({ hello, tab, onmessage }, saved) {
   function close() {
     if (ended) return;
     for (const c of conns) c.send({ t: 'out', m: 'أنهى صاحب الغرفة اللعبة' });
+    for (const c of channels) c.forget('room');
     ended = true;
     clearTimeout(giveUp); removeEventListener('beforeunload', warn);
     room?.close(); lock?.release().catch(() => {});
@@ -196,6 +200,7 @@ function hostLink({ hello, tab, onmessage }, saved) {
   open();
   return {
     hosting: true, close,
+    get online() { return channels.some(c => c.ready); },
     send: m => { if (room && me && m.t !== 'leave') room.handle(me, m); },
     wake: () => { revive(); for (const c of channels) c.wake(); awake(); },
   };

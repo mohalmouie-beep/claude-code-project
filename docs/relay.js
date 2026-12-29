@@ -54,7 +54,7 @@ class Channel {
     s.onclose = () => { if (s !== this.ws || this.ended) return; this.ready = false; clearTimeout(this.again); this.again = setTimeout(() => this.open(), 2500); };
   }
   packet(type, b, s) {
-    if (type === 2) { if (b[1] === 0) s.send(packet(0x82, [0, 1, ...str(this.base + this.inbox), 0])); else s.close(); }
+    if (type === 2) { if (b[1] === 0) s.send(packet(0x82, [0, 1, ...str(this.base + this.inbox), 0, ...(this.inbox === 'h' ? [] : [...str(this.base + 'room'), 0])])); else s.close(); }
     else if (type === 9) { this.ready = b[2] !== 128; if (this.ready) this.onready?.(); }
     else if (type === 3) {
       const data = b.slice(2 + (b[0] << 8 | b[1]));
@@ -64,17 +64,20 @@ class Channel {
       }).catch(() => {});
     }
   }
-  send(to, m) {
+  /** keep: يحتفظ الوسيط بآخر رسالة ويسلّمها لكل من يصل لاحقًا */
+  send(to, m, keep) {
     this.tx = this.tx.then(async () => {
       if (!this.ready || this.ws.readyState !== 1) return;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, enc.encode(JSON.stringify(m))));
       const body = new Uint8Array(12 + c.length); body.set(iv); body.set(c, 12);
-      this.ws.send(packet(0x30, str(this.base + to), body));
+      this.ws.send(packet(keep ? 0x31 : 0x30, str(this.base + to), body));
     }).catch(() => {});
   }
+  forget(to) { this.tx = this.tx.then(() => { if (this.ready) this.ws.send(packet(0x31, str(this.base + to))); }).catch(() => {}); }
   check() {
-    if (this.ended || !this.ws) return;
+    if (this.ended) return;
+    if (!this.ws) return this.open();
     if (this.ws.readyState === 1) { try { this.ws.send(packet(0xc0, [])); } catch {} }
     if (Date.now() - this.heard > 24000) { const s = this.ws; this.ws = null; s.close(); this.open(); }
   }

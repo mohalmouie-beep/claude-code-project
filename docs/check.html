@@ -2,14 +2,14 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>فحص الاتصال</title><link rel="stylesheet" href="style.css">
+<title>فحص الاتصال</title><link rel="stylesheet" href="style.css?v=my93rxpq">
 </head>
 <body>
 <div class="band" aria-hidden="true"></div>
 <main class="stack"><h1>فحص الاتصال</h1><p>يفحص الطرق التي تصل بها الأجهزة إلى الغرفة. يكفي أن يعمل وسيط واحد.</p><ol class="card board" id="list"></ol><h2 id="sum" role="status">نفحص…</h2><a class="btn" href="./" style="text-decoration:none">ارجع إلى اللعبة</a></main>
-<script src="peerjs.min.js"></script>
+<script src="peerjs.min.js?v=my93rxpq"></script>
 <script type="module">
-import { BROKERS, openChannels, randomId } from './relay.js';
+import { BROKERS, openChannels, randomId } from './relay.js?v=my93rxpq';
 const ar = s => String(s).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]), list = document.querySelector('#list');
 const row = name => {
   const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');

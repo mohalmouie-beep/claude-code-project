@@ -1,5 +1,5 @@
 // غرفة لعب واحدة. لا تعرف شيئًا عن الشبكة: تستقبل أوامر وترسل عبر الدالة send.
-import { isCorrect, same, normalize } from './match.js';
+import { isCorrect, same, normalize } from './match.js?v=my93rxpq';
 
 export const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 2;
